@@ -1,13 +1,54 @@
+import re
 from copy import copy
 from pathlib import Path
 from typing import Generator, Iterator, Optional, Union
 
 from ruamel.yaml import YAML
+from ruamel.yaml.comments import TaggedScalar
+from ruamel.yaml.constructor import RoundTripConstructor
+from ruamel.yaml.nodes import ScalarNode
 
 from souschef import mixins
 from souschef.config import RecipeConfiguration
 
+
+def _inline_selector(key, value):
+    if not isinstance(value, ScalarNode) or not value.comment:
+        return None
+    comment = value.comment[0]
+    if not comment or comment.start_mark.line != key.start_mark.line:
+        return None
+    match = re.fullmatch(r"#\s*\[([^\]]+)\]\s*", comment.value.split("\n", 1)[0])
+    if match:
+        return match.group(1).strip() or None
+    return None
+
+
+class _RecipeConstructor(RoundTripConstructor):
+    def construct_mapping(self, node, maptyp, deep=False):
+        seen = {}
+        for key, value in node.value:
+            if key.tag != "tag:yaml.org,2002:str" or key.anchor:
+                continue
+            selector = _inline_selector(key, value)
+            previous = seen.setdefault(key.value, set())
+            if (
+                previous
+                and selector
+                and None not in previous
+                and selector not in previous
+            ):
+                # Keep the first entry accessible by name. A TaggedScalar gives
+                # later variants distinct identities but emits the original key.
+                self.constructed_objects[key] = TaggedScalar(
+                    value=key.value, style=key.style, tag=key.tag
+                )
+            previous.add(selector)
+        super().construct_mapping(node, maptyp, deep=deep)
+
+
 yaml = YAML(typ="jinja2")
+yaml.Constructor = _RecipeConstructor
 yaml.indent(mapping=2, sequence=4, offset=2)
 yaml.width = 600
 

@@ -1,6 +1,47 @@
+import pytest
 from ruamel.yaml import YAML
+from ruamel.yaml.constructor import DuplicateKeyError
 
 from souschef.recipe import Recipe
+
+
+def test_scripts_with_different_selectors_round_trip(tmp_path):
+    path = tmp_path / "meta.yaml"
+    original = (
+        "outputs:\n"
+        "  - name: mcstas-core\n"
+        "    script: install-files-core.sh  # [unix]\n"
+        "    script: install-files-core.bat  # [win]\n"
+    )
+    path.write_text(original)
+    recipe = Recipe(load_file=path)
+    output = recipe["outputs"][0]
+    assert output["script"].selector == "unix"
+    scripts = [output[key] for key in output.keys() if str(key) == "script"]
+    assert [script.selector for script in scripts] == ["unix", "win"]
+    recipe.save()
+    assert path.read_text() == original
+
+    scripts[1].value = "install-other-core.bat"
+    recipe.save()
+    assert path.read_text() == original.replace("files-core.bat", "other-core.bat")
+
+
+@pytest.mark.parametrize(
+    "selectors",
+    [
+        ("", ""),
+        ("# [unix]", ""),
+        ("# [unix]", "# [unix]"),
+        ("# [unix]", "# [win]", "# [win]"),
+        ("# [unix]", "\n  # [win]"),
+    ],
+)
+def test_ambiguous_duplicate_keys_are_rejected(tmp_path, selectors):
+    path = tmp_path / "meta.yaml"
+    path.write_text("build:\n" + "".join(f"  script: x  {s}\n" for s in selectors))
+    with pytest.raises(DuplicateKeyError):
+        Recipe(load_file=path)
 
 
 def test_set_pure_yaml_file(pure_yaml):
