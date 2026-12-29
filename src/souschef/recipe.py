@@ -18,7 +18,8 @@ def _inline_selector(key, value):
     comment = value.comment[0]
     if not comment or comment.start_mark.line != key.start_mark.line:
         return None
-    match = re.fullmatch(r"#\s*\[([^\]]+)\]\s*", comment.value.split("\n", 1)[0])
+    # Include nested lists, stopping before a trailing comment or another line.
+    match = re.match(r"#[ \t]*\[([^#\n]+)\]", comment.value)
     if match:
         return match.group(1).strip() or None
     return None

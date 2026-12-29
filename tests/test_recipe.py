@@ -28,11 +28,29 @@ def test_scripts_with_different_selectors_round_trip(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "first, second",
+    [
+        ("[unix] # Unix build", "[win] # Windows build"),
+        ("[py in [38, 39]]", "[py >= 310]"),
+    ],
+)
+def test_script_selector_syntax_round_trips(tmp_path, first, second):
+    path = tmp_path / "meta.yaml"
+    original = f"build:\n  script: a  # {first}\n  script: b  # {second}\n"
+    path.write_text(original)
+    recipe = Recipe(load_file=path)
+    recipe.save()
+    assert path.read_text() == original
+
+
+@pytest.mark.parametrize(
     "selectors",
     [
         ("", ""),
         ("# [unix]", ""),
         ("# [unix]", "# [unix]"),
+        ("# [unix] # [first]", "# [unix] # [second]"),
+        ("# [py in [38, 39]]", "# [py in [38, 39]]"),
         ("# [unix]", "# [win]", "# [win]"),
         ("# [unix]", "\n  # [win]"),
     ],
