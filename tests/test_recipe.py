@@ -44,6 +44,14 @@ def test_ambiguous_duplicate_keys_are_rejected(tmp_path, selectors):
         Recipe(load_file=path)
 
 
+@pytest.mark.parametrize("first, second", [("1", "1"), ("&key script", "script")])
+def test_selectors_do_not_mask_numeric_or_anchored_duplicates(tmp_path, first, second):
+    path = tmp_path / "meta.yaml"
+    path.write_text(f"{first}: a  # [unix]\n{second}: b  # [win]\n")
+    with pytest.raises(DuplicateKeyError):
+        Recipe(load_file=path)
+
+
 def test_set_pure_yaml_file(pure_yaml):
     pure_yaml["test"]["requires"].selector = "TESTING SELECTOR"
     assert pure_yaml["test"]["requires"].selector == "TESTING SELECTOR"
